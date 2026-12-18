@@ -107,13 +107,13 @@ with tab_ghidra:
                 saved = lib.save_binary(project, upload.name, upload.getvalue())
                 opts = {}
                 if loader:
-                    opts["-loader"] = loader
+                    opts["loader"] = loader
                 if base_addr:
-                    opts["-loader-baseAddr"] = base_addr
+                    opts["baseAddress"] = base_addr
                 if processor:
-                    opts["-processor"] = processor
+                    opts["processor"] = processor
                 if opts:
-                    lib.save_binary_import_opts(project, upload.name, opts)
+                    lib.save_program_options(project, upload.name, opts)
                 st.success(f"Saved {saved}" + (" with custom import opts" if opts else ""))
                 st.rerun()
             except ValueError as exc:

@@ -246,22 +246,22 @@ def save_binary(project: str, filename: str, data: bytes) -> str:
     return name
 
 
-def binary_import_opts_path(project: str, filename: str) -> Path:
-    """Sidecar JSON for per-binary Ghidra import options (loader, baseAddr, processor, ...)."""
-    return project_path(project) / "binaries" / f"{safe_filename(filename)}.import-opts.json"
+def program_options_path(project: str, filename: str) -> Path:
+    """Path to the JSON file expected by pyghidra-mcp --program-options."""
+    return project_path(project) / "binaries" / f"{safe_filename(filename)}.program-options.json"
 
 
-def save_binary_import_opts(project: str, filename: str, opts: dict[str, str]) -> None:
-    """Persist import options for a binary so pyghidra_command can pass Ghidra flags."""
+def save_program_options(project: str, filename: str, opts: dict[str, str]) -> None:
+    """Write a program-options.json file that pyghidra-mcp will pass to Ghidra on import."""
     if not opts:
         return
-    path = binary_import_opts_path(project, filename)
+    path = program_options_path(project, filename)
     path.write_text(json.dumps(opts, indent=2))
     os.chmod(path, 0o644)
 
 
-def load_binary_import_opts(project: str, filename: str) -> dict[str, str]:
-    path = binary_import_opts_path(project, filename)
+def load_program_options(project: str, filename: str) -> dict[str, str]:
+    path = program_options_path(project, filename)
     if path.exists():
         try:
             data = json.loads(path.read_text())
@@ -289,7 +289,9 @@ def seed_demo_project() -> bool:
 
 def pyghidra_command(project: str, binaries: list[str]) -> list[str]:
     """pyghidra-mcp args for one project. Paths are inside the container (/projects).
-    Per-binary import opts (if present) are expanded as Ghidra flags before each binary path.
+
+    When a binary has a .program-options.json file, we pass it via --program-options
+    so pyghidra-mcp can apply custom Ghidra import settings (loader, processor, baseAddress, ...).
     """
     if not valid_name(project):
         raise ValueError("invalid project name")
@@ -302,11 +304,9 @@ def pyghidra_command(project: str, binaries: list[str]) -> list[str]:
         "--project-name", project,
     ]
     for name in sorted(binaries):
-        opts = load_binary_import_opts(project, name)
-        for flag, val in opts.items():
-            cmd.append(flag if flag.startswith("-") else f"-{flag}")
-            if val:
-                cmd.append(val)
+        opts_file = program_options_path(project, name)
+        if opts_file.exists():
+            cmd.extend(["--program-options", str(opts_file)])
         cmd.append(f"{base}/binaries/{name}")
     return cmd
 
