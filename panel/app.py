@@ -112,9 +112,16 @@ with tab_ghidra:
                     opts["baseAddress"] = base_addr
                 if processor:
                     opts["processor"] = processor
+
                 if opts:
-                    lib.save_program_options(project, upload.name, opts)
-                st.success(f"Saved {saved}" + (" with custom import opts" if opts else ""))
+                    try:
+                        ghidra.import_binary_with_analyze_headless(project, saved, opts)
+                        lib.save_program_options(project, upload.name, opts)  # keep for audit / re-run
+                        st.success(f"Saved {saved} and imported with custom options")
+                    except Exception as exc:
+                        st.error(f"Saved binary but analyzeHeadless import failed: {exc}")
+                else:
+                    st.success(f"Saved {saved}")
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))

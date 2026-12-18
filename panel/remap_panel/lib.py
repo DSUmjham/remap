@@ -223,7 +223,11 @@ def list_binaries(project: str) -> list[str]:
     folder = project_path(project) / "binaries"
     if not folder.is_dir():
         return []
-    return sorted(p.name for p in folder.iterdir() if p.is_file())
+    return sorted(
+        p.name
+        for p in folder.iterdir()
+        if p.is_file() and not p.name.endswith(".program-options.json")
+    )
 
 
 def safe_filename(name: str) -> str:

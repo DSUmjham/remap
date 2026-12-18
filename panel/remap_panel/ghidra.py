@@ -68,12 +68,17 @@ def stop(cli: Any = None) -> None:
     lib.bump_generation()
 
 
-def _run_analyze_headless(project: str, binary: str, opts: dict[str, str], cli: Any) -> None:
-    """Run analyzeHeadless with custom import flags for a binary that needs special loader settings."""
+def import_binary_with_analyze_headless(project: str, binary: str, opts: dict[str, str], cli: Any = None) -> None:
+    """Import a single binary using analyzeHeadless with custom loader/processor options.
+
+    This is called at save time when the user provides advanced import options.
+    """
+    cli = cli or client()
+
     proj_dir = f"/projects/{project}/ghidra"
     bin_path = f"/projects/{project}/binaries/{binary}"
 
-    # Convert our UI options to analyzeHeadless flags
+    # Map our UI keys to analyzeHeadless flags
     flags = []
     for key, value in opts.items():
         if key == "baseAddress":
@@ -108,18 +113,6 @@ def start(project: str, cli: Any = None) -> str:
     binaries = lib.list_binaries(project)
     if not binaries:
         raise ValueError(f"project '{project}' has no binaries yet; upload one first")
-
-    cli = cli or client()
-
-    # Pre-import any binaries that have custom program options using analyzeHeadless
-    for binary in binaries:
-        opts = lib.load_program_options(project, binary)
-        if opts:
-            try:
-                _run_analyze_headless(project, binary, opts, cli)
-            except Exception as exc:
-                # Continue anyway — pyghidra-mcp may still be able to handle it
-                print(f"analyzeHeadless pre-import failed for {binary}: {exc}")
 
     cmd = lib.pyghidra_command(project, binaries)
 
