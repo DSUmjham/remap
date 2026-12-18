@@ -223,7 +223,11 @@ def list_binaries(project: str) -> list[str]:
     folder = project_path(project) / "binaries"
     if not folder.is_dir():
         return []
-    return sorted(p.name for p in folder.iterdir() if p.is_file())
+    return sorted(
+        p.name
+        for p in folder.iterdir()
+        if p.is_file() and not p.name.endswith(".program-options.json")
+    )
 
 
 def safe_filename(name: str) -> str:
@@ -246,6 +250,31 @@ def save_binary(project: str, filename: str, data: bytes) -> str:
     return name
 
 
+def program_options_path(project: str, filename: str) -> Path:
+    """Path to the JSON file expected by pyghidra-mcp --program-options."""
+    return project_path(project) / "binaries" / f"{safe_filename(filename)}.program-options.json"
+
+
+def save_program_options(project: str, filename: str, opts: dict[str, str]) -> None:
+    """Write a program-options.json file that pyghidra-mcp will pass to Ghidra on import."""
+    if not opts:
+        return
+    path = program_options_path(project, filename)
+    path.write_text(json.dumps(opts, indent=2))
+    os.chmod(path, 0o644)
+
+
+def load_program_options(project: str, filename: str) -> dict[str, str]:
+    path = program_options_path(project, filename)
+    if path.exists():
+        try:
+            data = json.loads(path.read_text())
+            return {k: str(v) for k, v in data.items() if v}
+        except Exception:
+            return {}
+    return {}
+
+
 def seed_demo_project() -> bool:
     """Copy the sample binaries into the demo project. True if anything was copied."""
     seeds = seed_dir()
@@ -263,18 +292,36 @@ def seed_demo_project() -> bool:
 
 
 def pyghidra_command(project: str, binaries: list[str]) -> list[str]:
-    """pyghidra-mcp args for one project. Paths are inside the container (/projects)."""
+    """pyghidra-mcp args for one project. Paths are inside the container (/projects).
+
+    Uses --program-options (global) when any binary has a .program-options.json file.
+    The options file itself must never be passed as an input path.
+    """
     if not valid_name(project):
         raise ValueError("invalid project name")
     base = f"/projects/{project}"
-    return [
+    cmd = [
         "-t", "streamable-http",
         "--host", "0.0.0.0",
         "--port", "8000",
         "--project-path", f"{base}/ghidra",
         "--project-name", project,
-        *[f"{base}/binaries/{name}" for name in sorted(binaries)],
     ]
+
+    # Collect any program-options files (use the first one found for now)
+    program_opts_file = None
+    for name in sorted(binaries):
+        opts_file = program_options_path(project, name)
+        if opts_file.exists() and program_opts_file is None:
+            program_opts_file = opts_file
+
+    if program_opts_file:
+        cmd.extend(["--program-options", str(program_opts_file)])
+
+    for name in sorted(binaries):
+        cmd.append(f"{base}/binaries/{name}")
+
+    return cmd
 
 
 def active_project() -> str | None:

@@ -31,7 +31,12 @@ def projects_volume() -> str:
 def client() -> Any:
     import docker  # noqa: PLC0415
 
-    return docker.from_env()
+    try:
+        return docker.from_env()
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to connect to Docker. Is the socket mounted and accessible? ({exc})"
+        ) from exc
 
 
 def _find(cli: Any, name: str) -> Any | None:
@@ -68,14 +73,43 @@ def stop(cli: Any = None) -> None:
     lib.bump_generation()
 
 
-def start(project: str, cli: Any = None) -> str:
-    """Replace the pyghidra-mcp container with one serving `project`. Returns its short id.
+def import_binary_with_analyze_headless(project: str, binary: str, opts: dict[str, str], cli: Any = None) -> None:
+    """Import a single binary using analyzeHeadless with custom loader/processor options.
 
-    The first call pulls the image. Binaries are analyzed on startup, so big ones are slow.
+    This is called at save time when the user provides advanced import options.
     """
-    binaries = lib.list_binaries(project)  # also validates the project name
+    cli = cli or client()
+
+    proj_dir = f"/projects/{project}/ghidra"
+    bin_path = f"/projects/{project}/binaries/{binary}"
+
+    # Map our UI keys to analyzeHeadless flags
+    flags = []
+    for key, value in opts.items():
+        if key == "baseAddress":
+            flags.extend(["-loader-baseAddr", value])
+        else:
+            flags.extend([f"-{key}", value])
+
+    # analyzeHeadless expects the project dir + name as the first two arguments
+    args = [proj_dir, project, "-import", bin_path, *flags]
+
+    cli.containers.run(
+        image(),
+        command=args,
+        entrypoint="/ghidra/support/analyzeHeadless",
+        user="0:0",
+        volumes={projects_volume(): {"bind": "/projects", "mode": "rw"}},
+        remove=True,
+    )
+
+
+def start(project: str, cli: Any = None) -> str:
+    """Replace the pyghidra-mcp container with one serving `project`. Returns its short id."""
+    binaries = lib.list_binaries(project)
     if not binaries:
         raise ValueError(f"project '{project}' has no binaries yet; upload one first")
+
     cmd = lib.pyghidra_command(project, binaries)
 
     cli = cli or client()
