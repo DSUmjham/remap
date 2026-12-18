@@ -31,7 +31,12 @@ def projects_volume() -> str:
 def client() -> Any:
     import docker  # noqa: PLC0415
 
-    return docker.from_env()
+    try:
+        return docker.from_env()
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to connect to Docker. Is the socket mounted and accessible? ({exc})"
+        ) from exc
 
 
 def _find(cli: Any, name: str) -> Any | None:
@@ -105,17 +110,14 @@ def import_binary_with_analyze_headless(project: str, binary: str, opts: dict[st
 
 
 def start(project: str, cli: Any = None) -> str:
-    """Replace the pyghidra-mcp container with one serving `project`. Returns its short id.
-
-    If any binary has a .program-options.json file, we first run analyzeHeadless
-    with the custom loader/processor/baseAddress flags so the binary can be imported.
-    """
+    """Replace the pyghidra-mcp container with one serving `project`. Returns its short id."""
     binaries = lib.list_binaries(project)
     if not binaries:
         raise ValueError(f"project '{project}' has no binaries yet; upload one first")
 
     cmd = lib.pyghidra_command(project, binaries)
 
+    cli = cli or client()
     old = _find(cli, CONTAINER_NAME)
     if old is not None:
         old.remove(force=True)
