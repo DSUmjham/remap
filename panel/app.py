@@ -98,10 +98,23 @@ with tab_ghidra:
         st.write("Binaries:", ", ".join(lib.list_binaries(project)) or "none yet")
 
         upload = st.file_uploader("Add a binary", key=f"up-{project}")
+        with st.expander("Advanced import options (for binaries needing custom Ghidra loader/processor/baseAddr)"):
+            loader = st.text_input("-loader", placeholder="BinaryLoader, ElfLoader, PeLoader, MachoLoader...")
+            base_addr = st.text_input("-loader-baseAddr", placeholder="0x60000000")
+            processor = st.text_input("-processor", placeholder='ARM:LE:32:v7 or x86:LE:64:default or AARCH64:LE:64:v8A')
         if upload is not None and st.button("Save binary"):
             try:
                 saved = lib.save_binary(project, upload.name, upload.getvalue())
-                st.success(f"Saved {saved}")
+                opts = {}
+                if loader:
+                    opts["-loader"] = loader
+                if base_addr:
+                    opts["-loader-baseAddr"] = base_addr
+                if processor:
+                    opts["-processor"] = processor
+                if opts:
+                    lib.save_binary_import_opts(project, upload.name, opts)
+                st.success(f"Saved {saved}" + (" with custom import opts" if opts else ""))
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))

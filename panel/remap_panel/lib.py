@@ -246,6 +246,31 @@ def save_binary(project: str, filename: str, data: bytes) -> str:
     return name
 
 
+def binary_import_opts_path(project: str, filename: str) -> Path:
+    """Sidecar JSON for per-binary Ghidra import options (loader, baseAddr, processor, ...)."""
+    return project_path(project) / "binaries" / f"{safe_filename(filename)}.import-opts.json"
+
+
+def save_binary_import_opts(project: str, filename: str, opts: dict[str, str]) -> None:
+    """Persist import options for a binary so pyghidra_command can pass Ghidra flags."""
+    if not opts:
+        return
+    path = binary_import_opts_path(project, filename)
+    path.write_text(json.dumps(opts, indent=2))
+    os.chmod(path, 0o644)
+
+
+def load_binary_import_opts(project: str, filename: str) -> dict[str, str]:
+    path = binary_import_opts_path(project, filename)
+    if path.exists():
+        try:
+            data = json.loads(path.read_text())
+            return {k: str(v) for k, v in data.items() if v}
+        except Exception:
+            return {}
+    return {}
+
+
 def seed_demo_project() -> bool:
     """Copy the sample binaries into the demo project. True if anything was copied."""
     seeds = seed_dir()
@@ -263,18 +288,27 @@ def seed_demo_project() -> bool:
 
 
 def pyghidra_command(project: str, binaries: list[str]) -> list[str]:
-    """pyghidra-mcp args for one project. Paths are inside the container (/projects)."""
+    """pyghidra-mcp args for one project. Paths are inside the container (/projects).
+    Per-binary import opts (if present) are expanded as Ghidra flags before each binary path.
+    """
     if not valid_name(project):
         raise ValueError("invalid project name")
     base = f"/projects/{project}"
-    return [
+    cmd = [
         "-t", "streamable-http",
         "--host", "0.0.0.0",
         "--port", "8000",
         "--project-path", f"{base}/ghidra",
         "--project-name", project,
-        *[f"{base}/binaries/{name}" for name in sorted(binaries)],
     ]
+    for name in sorted(binaries):
+        opts = load_binary_import_opts(project, name)
+        for flag, val in opts.items():
+            cmd.append(flag if flag.startswith("-") else f"-{flag}")
+            if val:
+                cmd.append(val)
+        cmd.append(f"{base}/binaries/{name}")
+    return cmd
 
 
 def active_project() -> str | None:
