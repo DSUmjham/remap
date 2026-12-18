@@ -91,17 +91,12 @@ def import_binary_with_analyze_headless(project: str, binary: str, opts: dict[st
         else:
             flags.extend([f"-{key}", value])
 
-    cmd = [
-        "/ghidra/support/analyzeHeadless",
-        proj_dir,
-        project,
-        "-import", bin_path,
-        *flags,
-    ]
+    # analyzeHeadless expects the project dir + name as the first two arguments
+    args = [proj_dir, project, "-import", bin_path, *flags]
 
     cli.containers.run(
         image(),
-        command=cmd,
+        command=args,
         entrypoint="/ghidra/support/analyzeHeadless",
         user="0:0",
         volumes={projects_volume(): {"bind": "/projects", "mode": "rw"}},
