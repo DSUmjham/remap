@@ -68,17 +68,61 @@ def stop(cli: Any = None) -> None:
     lib.bump_generation()
 
 
+def _run_analyze_headless(project: str, binary: str, opts: dict[str, str], cli: Any) -> None:
+    """Run analyzeHeadless with custom import flags for a binary that needs special loader settings."""
+    proj_dir = f"/projects/{project}/ghidra"
+    bin_path = f"/projects/{project}/binaries/{binary}"
+
+    # Convert our UI options to analyzeHeadless flags
+    flags = []
+    for key, value in opts.items():
+        if key == "baseAddress":
+            flags.extend(["-loader-baseAddr", value])
+        else:
+            flags.extend([f"-{key}", value])
+
+    cmd = [
+        "/ghidra/support/analyzeHeadless",
+        proj_dir,
+        project,
+        "-import", bin_path,
+        *flags,
+    ]
+
+    cli.containers.run(
+        image(),
+        command=cmd,
+        entrypoint="/ghidra/support/analyzeHeadless",
+        user="0:0",
+        volumes={projects_volume(): {"bind": "/projects", "mode": "rw"}},
+        remove=True,
+    )
+
+
 def start(project: str, cli: Any = None) -> str:
     """Replace the pyghidra-mcp container with one serving `project`. Returns its short id.
 
-    The first call pulls the image. Binaries are analyzed on startup, so big ones are slow.
+    If any binary has a .program-options.json file, we first run analyzeHeadless
+    with the custom loader/processor/baseAddress flags so the binary can be imported.
     """
-    binaries = lib.list_binaries(project)  # also validates the project name
+    binaries = lib.list_binaries(project)
     if not binaries:
         raise ValueError(f"project '{project}' has no binaries yet; upload one first")
-    cmd = lib.pyghidra_command(project, binaries)
 
     cli = cli or client()
+
+    # Pre-import any binaries that have custom program options using analyzeHeadless
+    for binary in binaries:
+        opts = lib.load_program_options(project, binary)
+        if opts:
+            try:
+                _run_analyze_headless(project, binary, opts, cli)
+            except Exception as exc:
+                # Continue anyway — pyghidra-mcp may still be able to handle it
+                print(f"analyzeHeadless pre-import failed for {binary}: {exc}")
+
+    cmd = lib.pyghidra_command(project, binaries)
+
     old = _find(cli, CONTAINER_NAME)
     if old is not None:
         old.remove(force=True)
