@@ -114,12 +114,14 @@ with tab_ghidra:
                     opts["processor"] = processor
 
                 if opts:
-                    try:
-                        ghidra.import_binary_with_analyze_headless(project, saved, opts)
-                        lib.save_program_options(project, upload.name, opts)  # keep for audit / re-run
-                        st.success(f"Saved {saved} and imported with custom options")
-                    except Exception as exc:
-                        st.error(f"Saved binary but analyzeHeadless import failed: {exc}")
+                    with st.spinner("Importing binary with custom Ghidra loader settings..."):
+                        try:
+                            ghidra.import_binary_with_analyze_headless(project, saved, opts)
+                            lib.save_program_options(project, upload.name, opts)
+                            st.success(f"Saved {saved} and imported with custom options")
+                        except Exception as exc:
+                            st.error(f"analyzeHeadless import failed: {exc}")
+                            st.warning("Binary was saved but could not be imported with the provided options.")
                 else:
                     st.success(f"Saved {saved}")
                 st.rerun()
