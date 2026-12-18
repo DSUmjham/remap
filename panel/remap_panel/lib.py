@@ -290,8 +290,8 @@ def seed_demo_project() -> bool:
 def pyghidra_command(project: str, binaries: list[str]) -> list[str]:
     """pyghidra-mcp args for one project. Paths are inside the container (/projects).
 
-    When a binary has a .program-options.json file, we pass it via --program-options
-    so pyghidra-mcp can apply custom Ghidra import settings (loader, processor, baseAddress, ...).
+    Uses --program-options (global) when any binary has a .program-options.json file.
+    The options file itself must never be passed as an input path.
     """
     if not valid_name(project):
         raise ValueError("invalid project name")
@@ -303,11 +303,20 @@ def pyghidra_command(project: str, binaries: list[str]) -> list[str]:
         "--project-path", f"{base}/ghidra",
         "--project-name", project,
     ]
+
+    # Collect any program-options files (use the first one found for now)
+    program_opts_file = None
     for name in sorted(binaries):
         opts_file = program_options_path(project, name)
-        if opts_file.exists():
-            cmd.extend(["--program-options", str(opts_file)])
+        if opts_file.exists() and program_opts_file is None:
+            program_opts_file = opts_file
+
+    if program_opts_file:
+        cmd.extend(["--program-options", str(program_opts_file)])
+
+    for name in sorted(binaries):
         cmd.append(f"{base}/binaries/{name}")
+
     return cmd
 
 
