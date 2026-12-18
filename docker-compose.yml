@@ -40,12 +40,12 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       PYTHONPATH: /opt/lab/panel
       REMAP_NETWORK: remap_net
-      REMAP_PROJECTS_VOLUME: remap_projects
+      REMAP_PROJECTS_VOLUME: ${REMAP_PROJECTS_DIR:-./ghidra-projects}
       PYGHIDRA_IMAGE: *pyghidra-image
     volumes:
       - ./workspace:/workspace:ro
       - remap_state:/state
-      - remap_projects:/projects
+      - ${REMAP_PROJECTS_DIR:-./ghidra-projects}:/projects
       - /var/run/docker.sock:/var/run/docker.sock
     extra_hosts:
       - "host.docker.internal:host-gateway"   # System tab can reach Ollama on the host
@@ -105,7 +105,5 @@ networks:
 volumes:
   remap_state:
     name: remap_state
-  remap_projects:
-    name: remap_projects
   openwebui:
   ollama:
